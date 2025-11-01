@@ -22,6 +22,12 @@ class HeartbeatSender:
     def send_heartbeat(self):
         """Trimite heartbeat prin NTFY"""
         try:
+            import sys
+            import io
+            # Fix encoding for Windows console
+            if sys.stdout.encoding != 'utf-8':
+                sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+            
             # Obține IP-ul public pentru context
             try:
                 ip_response = requests.get('https://api.ipify.org?format=json', timeout=5)
@@ -29,10 +35,10 @@ class HeartbeatSender:
             except:
                 public_ip = 'Unknown'
             
-            # Creează mesaj heartbeat
+            # Creează mesaj heartbeat (fără emoji în titlu pentru compatibilitate)
             timestamp = datetime.now().isoformat()
             message = f"""
-💓 HEARTBEAT
+HEARTBEAT
 
 Timp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 IP: {public_ip}
@@ -43,7 +49,7 @@ Timestamp: {timestamp}
             
             url = f"{self.ntfy_server}/{self.ntfy_topic}"
             headers = {
-                'Title': '💓 Heartbeat',
+                'Title': 'Heartbeat',
                 'Priority': 'low',
                 'Tags': 'heartbeat,monitor',
                 'X-Tags': 'heartbeat'
@@ -57,14 +63,23 @@ Timestamp: {timestamp}
             )
             
             if response.status_code == 200:
-                print(f"[{datetime.now().strftime('%H:%M:%S')}] ✓ Heartbeat trimis")
+                try:
+                    print(f"[{datetime.now().strftime('%H:%M:%S')}] OK Heartbeat trimis")
+                except:
+                    print(f"[{datetime.now().strftime('%H:%M:%S')}] OK Heartbeat trimis")
                 return True
             else:
-                print(f"[{datetime.now().strftime('%H:%M:%S')}] ✗ Eroare la trimitere heartbeat: {response.status_code}")
+                try:
+                    print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE la trimitere heartbeat: {response.status_code}")
+                except:
+                    print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE la trimitere")
                 return False
                 
         except Exception as e:
-            print(f"[{datetime.now().strftime('%H:%M:%S')}] ✗ Eroare: {e}")
+            try:
+                print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE: {e}")
+            except:
+                print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE la trimitere heartbeat")
             return False
     
     def run(self):
@@ -75,7 +90,7 @@ Timestamp: {timestamp}
             sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
         
         print("=" * 60)
-        print("💓 Heartbeat Sender - Monitorizare Externa")
+        print("Heartbeat Sender - Monitorizare Externa")
         print("=" * 60)
         print(f"Topic NTFY: {self.ntfy_topic}")
         print(f"Interval: {self.interval_minutes} minute")
