@@ -1,0 +1,57 @@
+name: Computer Monitor - Remote Check
+
+on:
+  # Rulează automat la fiecare 10 minute
+  schedule:
+    - cron: '*/10 * * * *'  # La fiecare 10 minute
+  
+  # Poți rula manual și din Actions tab
+  workflow_dispatch:
+  
+  # Rulează și când se face push (pentru test)
+  push:
+    branches: [ main, master ]
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.12'
+    
+    - name: Install dependencies
+      run: |
+        pip install requests python-dotenv
+    
+    - name: Run Remote Monitor
+      env:
+        NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
+        TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        HEARTBEAT_TIMEOUT_MINUTES: ${{ secrets.HEARTBEAT_TIMEOUT_MINUTES || '15' }}
+      run: |
+        python remote_monitor_github.py
+      
+    - name: Notify if computer inactive
+      if: failure()
+      env:
+        TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      run: |
+        python -c "
+        import requests
+        import os
+        bot_token = os.getenv('TELEGRAM_BOT_TOKEN')
+        chat_id = os.getenv('TELEGRAM_CHAT_ID')
+        if bot_token and chat_id:
+            url = f'https://api.telegram.org/bot{bot_token}/sendMessage'
+            requests.post(url, json={'chat_id': chat_id, 'text': '⚠️ GitHub Actions: Calculator inactiv detectat!'})
+        "
+

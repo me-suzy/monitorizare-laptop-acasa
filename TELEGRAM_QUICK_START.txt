@@ -1,0 +1,62 @@
+================================================================================
+  SETUP TELEGRAM - GHID RAPID
+================================================================================
+
+PASUL 1: CREEAZA BOT TELEGRAM
+------------------------------
+1. Deschide Telegram
+2. Cauta: @BotFather
+3. Trimite: /newbot
+4. Nume bot: Computer Monitor Bot
+5. Username: computer_monitor_2024_bot (sau altul unic, trebuie sa se termine cu "bot")
+6. COPIAZA TOKEN-UL primit (ex: 123456789:ABCdefGHIjklMNOpqrsTUVwxyz)
+
+
+PASUL 2: OBTINE CHAT ID
+-----------------------
+1. Cauta: @userinfobot
+2. Trimite: /start
+3. COPIAZA ID-UL afisat (ex: 123456789)
+
+
+PASUL 3: CONFIGUREAZA APLICATIA
+--------------------------------
+OPTIONEA A - Manual:
+1. Deschide fisierul: G:\ComputerMonitor\.env
+2. Adauga sau editeaza:
+   TELEGRAM_BOT_TOKEN=token_ul_tau_aici
+   TELEGRAM_CHAT_ID=chat_id_ul_tau_aici
+3. Salveaza
+
+
+OPTIONEA B - Automat:
+1. Ruleaza: quick_telegram_setup.bat
+2. Introdu token-ul si Chat ID-ul cand sunt solicitate
+
+
+PASUL 4: TESTEAZA
+-----------------
+Ruleaza:
+  python telegram_notifier.py
+
+Ar trebui sa primesti un mesaj pe Telegram!
+
+
+================================================================================
+  DUPA SETUP
+================================================================================
+
+1. Ruleaza aplicatia normal:
+   python computer_monitor.py
+
+2. Notificarile vor fi trimise:
+   - Pe NTFY (https://ntfy.sh/topicul-tau-ntfy-aici-0000)
+   - SI pe Telegram (direct pe telefon!)
+
+3. Vei primi notificari pentru:
+   - Schimbare locatie
+   - Calculator inactiv
+   - Monitor pornit/oprit
+
+================================================================================
+
