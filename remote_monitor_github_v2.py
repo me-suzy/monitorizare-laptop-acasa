@@ -65,49 +65,91 @@ def check_heartbeat_via_subscription():
     try:
         # Folosim SSE pentru a obține ultimele mesaje
         # NTFY permite subscription cu parametru 'since' pentru mesaje recente
-        url = f"{ntfy_server}/{ntfy_topic}?since=5m"  # Mesaje din ultimele 5 minute
+        # Format: ?since=5m (ultimele 5 minute) sau ?since=all (toate)
+        url = f"{ntfy_server}/{ntfy_topic}?since={heartbeat_timeout + 5}m"  # Mesaje din ultimele X+5 minute
         
         heartbeat_found = False
         last_heartbeat_time = None
+        last_message_time = None
         
         try:
-            response = requests.get(url, stream=True, timeout=10)
+            # Subscribe la topic și primește mesaje prin SSE
+            response = requests.get(url, stream=True, timeout=15, headers={'Accept': 'text/event-stream'})
             
             if response.status_code == 200:
-                # Parsează mesajele SSE
-                for line in response.iter_lines():
-                    if line:
-                        line_str = line.decode('utf-8', errors='ignore')
-                        
-                        # Verifică dacă linia conține date despre heartbeat
-                        if 'event: message' in line_str.lower() or 'data:' in line_str.lower():
-                            heartbeat_found = True
-                            # Încearcă să extragă timestamp din mesaj
-                            if 'timestamp' in line_str.lower() or 'heartbeat' in line_str.lower():
-                                # Mesaj heartbeat găsit
-                                last_heartbeat_time = datetime.now()
+                # Parsează mesajele SSE (Server-Sent Events)
+                # Format SSE:
+                # event: message
+                # id: [message_id]
+                # data: [message_content]
+                # timestamp: [timestamp]
+                
+                current_event = {}
+                for line in response.iter_lines(decode_unicode=True):
+                    if not line:
+                        # Linie goală = sfârșitul unui mesaj SSE
+                        if current_event.get('data'):
+                            # Verifică dacă este heartbeat
+                            data = current_event.get('data', '')
+                            if 'HEARTBEAT' in data.upper() or 'heartbeat' in data.lower():
+                                heartbeat_found = True
+                                # Încearcă să extragă timestamp din header
+                                if 'X-Timestamp' in current_event:
+                                    try:
+                                        ts = int(current_event['X-Timestamp'])
+                                        last_heartbeat_time = datetime.fromtimestamp(ts)
+                                    except:
+                                        last_heartbeat_time = datetime.now()
+                                else:
+                                    last_heartbeat_time = datetime.now()
+                                last_message_time = last_heartbeat_time
                                 break
+                        current_event = {}
+                        continue
+                    
+                    # Parsează linia SSE
+                    if ':' in line:
+                        key, value = line.split(':', 1)
+                        key = key.strip().lower()
+                        value = value.strip()
                         
-                        # Dacă găsim mesaj cu tag heartbeat sau emoji heartbeat
-                        if 'heartbeat' in line_str.lower() or '💓' in line_str or 'HEARTBEAT' in line_str:
-                            heartbeat_found = True
-                            last_heartbeat_time = datetime.now()
-                            break
-                            
+                        if key == 'id':
+                            current_event['id'] = value
+                        elif key == 'event':
+                            current_event['event'] = value
+                        elif key == 'data':
+                            current_event['data'] = value
+                        elif key == 'x-timestamp':
+                            current_event['X-Timestamp'] = value
+                        elif 'heartbeat' in key or 'tag' in key:
+                            # Tag sau header legat de heartbeat
+                            if 'heartbeat' in value.lower():
+                                heartbeat_found = True
+                                last_heartbeat_time = datetime.now()
+                                
+                    # Timeout logic - dacă am primit mesaje dar nu heartbeat
+                    # sau dacă nu primim nimic într-un timp rezonabil
+                    # (implementat prin timeout-ul requests)
+                    
         except requests.exceptions.Timeout:
-            # Timeout - înseamnă că nu există mesaje noi
+            # Timeout - verifică dacă am primit ceva înainte
             pass
         except Exception as e:
             return False, None, f"Eroare subscription: {e}"
         
+        # Dacă am găsit heartbeat, verifică dacă este recent
         if heartbeat_found and last_heartbeat_time:
             time_diff = datetime.now() - last_heartbeat_time
-            if time_diff.total_seconds() / 60 <= heartbeat_timeout:
-                return True, last_heartbeat_time, f"Heartbeat primit recent ({int(time_diff.total_seconds() / 60)} minute)"
+            minutes_diff = time_diff.total_seconds() / 60
+            
+            if minutes_diff <= heartbeat_timeout:
+                return True, last_heartbeat_time, f"Heartbeat primit recent ({int(minutes_diff)} minute)"
             else:
-                return False, last_heartbeat_time, f"Heartbeat prea vechi ({int(time_diff.total_seconds() / 60)} minute)"
+                return False, last_heartbeat_time, f"Heartbeat prea vechi ({int(minutes_diff)} minute)"
         else:
-            return False, None, "Nu s-a gasit heartbeat recent"
+            # Nu am găsit heartbeat recent
+            # Verifică dacă am primit orice mesaj (poate topic-ul este gol)
+            return False, None, "Nu s-a gasit heartbeat recent in topic"
             
     except Exception as e:
         return False, None, f"Eroare: {e}"
