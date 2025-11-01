@@ -37,7 +37,7 @@ jobs:
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         HEARTBEAT_TIMEOUT_MINUTES: ${{ secrets.HEARTBEAT_TIMEOUT_MINUTES || '15' }}
       run: |
-        python remote_monitor_github.py
+        python remote_monitor_github_v2.py
       
     - name: Notify if computer inactive
       if: failure()
