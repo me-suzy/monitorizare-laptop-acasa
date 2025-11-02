@@ -101,6 +101,23 @@ Timestamp: {timestamp}
                 print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE la trimitere heartbeat")
             return False
     
+    def get_remote_url_with_token(self):
+        """Obține URL-ul remote cu token pentru push fără popup"""
+        try:
+            import subprocess
+            result = subprocess.run(
+                ['git', 'remote', 'get-url', 'origin'],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                cwd=os.getcwd()
+            )
+            if result.returncode == 0:
+                return result.stdout.strip()
+        except:
+            pass
+        return None
+    
     def commit_and_push_heartbeat(self):
         """Face commit și push automat pentru last_heartbeat.json"""
         if not self.git_enabled:
@@ -149,29 +166,37 @@ Timestamp: {timestamp}
                 cwd=os.getcwd()
             )
             
-            # Push (folosind token din URL sau credential helper)
-            # Folosim shell=True pe Windows pentru a permite credential helper să funcționeze
-            try:
-                import platform
-                if platform.system() == 'Windows':
-                    # Pe Windows, folosim shell=True pentru a permite Git Credential Manager
-                    subprocess.Popen(
-                        ['git', 'push'],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        cwd=os.getcwd(),
-                        shell=False  # Nu folosim shell pentru a evita probleme
-                    )
-                else:
-                    subprocess.Popen(
-                        ['git', 'push'],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        cwd=os.getcwd()
-                    )
-            except Exception:
-                # Dacă push-ul eșuează, nu este critic - heartbeat-ul este deja trimis
-                pass
+            # Push folosind URL cu token pentru a evita popup-uri
+            # Obținem URL-ul remote care conține deja token-ul
+            remote_url = self.get_remote_url_with_token()
+            
+            if remote_url and 'ghp_' in remote_url:
+                # Folosim URL-ul direct cu token pentru push - fără popup
+                # Setăm environment variable pentru a evita interacțiunea
+                env = os.environ.copy()
+                # Dezactivăm credential helper interactiv
+                env['GIT_TERMINAL_PROMPT'] = '0'
+                env['GIT_ASKPASS'] = 'echo'
+                
+                # Push folosind URL-ul cu token (nu va cere autorizare)
+                subprocess.Popen(
+                    ['git', 'push', remote_url, 'main'],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    cwd=os.getcwd(),
+                    env=env
+                )
+            else:
+                # Fallback: push normal (poate cere autorizare)
+                env = os.environ.copy()
+                env['GIT_TERMINAL_PROMPT'] = '0'
+                subprocess.Popen(
+                    ['git', 'push'],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    cwd=os.getcwd(),
+                    env=env
+                )
             
         except Exception as e:
             # Nu afișăm eroare pentru git operations - nu este critic
