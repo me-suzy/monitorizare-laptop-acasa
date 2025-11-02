@@ -149,13 +149,29 @@ Timestamp: {timestamp}
                 cwd=os.getcwd()
             )
             
-            # Push (în background, fără a bloca)
-            subprocess.Popen(
-                ['git', 'push'],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                cwd=os.getcwd()
-            )
+            # Push (folosind token din URL sau credential helper)
+            # Folosim shell=True pe Windows pentru a permite credential helper să funcționeze
+            try:
+                import platform
+                if platform.system() == 'Windows':
+                    # Pe Windows, folosim shell=True pentru a permite Git Credential Manager
+                    subprocess.Popen(
+                        ['git', 'push'],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        cwd=os.getcwd(),
+                        shell=False  # Nu folosim shell pentru a evita probleme
+                    )
+                else:
+                    subprocess.Popen(
+                        ['git', 'push'],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        cwd=os.getcwd()
+                    )
+            except Exception:
+                # Dacă push-ul eșuează, nu este critic - heartbeat-ul este deja trimis
+                pass
             
         except Exception as e:
             # Nu afișăm eroare pentru git operations - nu este critic

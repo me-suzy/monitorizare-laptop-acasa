@@ -74,35 +74,48 @@ def check_heartbeat_via_subscription():
         
         try:
             # Subscribe la topic și primește mesaje prin SSE
-            response = requests.get(url, stream=True, timeout=15, headers={'Accept': 'text/event-stream'})
+            # NTFY returnează mesaje în format SSE
+            response = requests.get(url, stream=True, timeout=10, headers={'Accept': 'text/event-stream'})
             
             if response.status_code == 200:
                 # Parsează mesajele SSE (Server-Sent Events)
-                # Format SSE:
+                # Format NTFY SSE:
                 # event: message
-                # id: [message_id]
+                # id: [message_id]  
                 # data: [message_content]
-                # timestamp: [timestamp]
+                # [empty line]
                 
                 current_event = {}
-                for line in response.iter_lines(decode_unicode=True):
-                    if not line:
-                        # Linie goală = sfârșitul unui mesaj SSE
+                lines_read = 0
+                max_lines = 100  # Limitează numărul de linii pentru a evita loop infinit
+                
+                for line_bytes in response.iter_lines():
+                    if lines_read >= max_lines:
+                        break
+                    lines_read += 1
+                    
+                    try:
+                        line = line_bytes.decode('utf-8', errors='ignore') if isinstance(line_bytes, bytes) else line_bytes
+                    except:
+                        continue
+                    
+                    if not line.strip():
+                        # Linie goală = sfârșitul unui mesaj SSE complet
                         if current_event.get('data'):
-                            # Verifică dacă este heartbeat
                             data = current_event.get('data', '')
-                            if 'HEARTBEAT' in data.upper() or 'heartbeat' in data.lower():
+                            # Verifică dacă este heartbeat
+                            if 'HEARTBEAT' in data.upper() or 'heartbeat' in data.lower() or 'ONLINE' in data.upper():
                                 heartbeat_found = True
-                                # Încearcă să extragă timestamp din header
-                                if 'X-Timestamp' in current_event:
+                                # Încearcă să extragă timestamp
+                                if 'x-timestamp' in current_event:
                                     try:
-                                        ts = int(current_event['X-Timestamp'])
+                                        ts = int(current_event['x-timestamp'])
                                         last_heartbeat_time = datetime.fromtimestamp(ts)
                                     except:
                                         last_heartbeat_time = datetime.now()
                                 else:
+                                    # Dacă nu avem timestamp, folosim acum
                                     last_heartbeat_time = datetime.now()
-                                last_message_time = last_heartbeat_time
                                 break
                         current_event = {}
                         continue
@@ -113,29 +126,31 @@ def check_heartbeat_via_subscription():
                         key = key.strip().lower()
                         value = value.strip()
                         
+                        # Salvează în event dict
                         if key == 'id':
                             current_event['id'] = value
                         elif key == 'event':
                             current_event['event'] = value
                         elif key == 'data':
-                            current_event['data'] = value
-                        elif key == 'x-timestamp':
-                            current_event['X-Timestamp'] = value
-                        elif 'heartbeat' in key or 'tag' in key:
-                            # Tag sau header legat de heartbeat
-                            if 'heartbeat' in value.lower():
-                                heartbeat_found = True
-                                last_heartbeat_time = datetime.now()
-                                
-                    # Timeout logic - dacă am primit mesaje dar nu heartbeat
-                    # sau dacă nu primim nimic într-un timp rezonabil
-                    # (implementat prin timeout-ul requests)
+                            # Data poate continua pe mai multe linii
+                            if 'data' not in current_event:
+                                current_event['data'] = value
+                            else:
+                                current_event['data'] += '\n' + value
+                        elif key == 'x-timestamp' or key.startswith('x-'):
+                            current_event[key] = value
+                        elif 'tag' in key and 'heartbeat' in value.lower():
+                            # Tag heartbeat găsit
+                            heartbeat_found = True
+                            last_heartbeat_time = datetime.now()
+                            break
                     
         except requests.exceptions.Timeout:
-            # Timeout - verifică dacă am primit ceva înainte
+            # Timeout - înseamnă că nu există mesaje noi în intervalul specificat
+            # Dacă topic-ul este gol sau nu are mesaje recente, timeout-ul este normal
             pass
         except Exception as e:
-            return False, None, f"Eroare subscription: {e}"
+            return False, None, f"Eroare subscription: {str(e)[:100]}"
         
         # Dacă am găsit heartbeat, verifică dacă este recent
         if heartbeat_found and last_heartbeat_time:
@@ -169,10 +184,10 @@ def check_computer_status():
         is_active, last_heartbeat, status_message = check_heartbeat_via_subscription()
         
         if is_active:
-            print(f"✓ {status_message}")
+            print(f"OK {status_message}")
             return True, status_message
         else:
-            print(f"✗ {status_message}")
+            print(f"EROARE {status_message}")
             
             # Trimite alertă dacă calculatorul pare inactiv
             alert_message = f"""
@@ -197,10 +212,16 @@ Verifica imediat statusul calculatorului!
             
     except Exception as e:
         error_msg = f"Eroare verificare: {e}"
-        print(f"✗ {error_msg}")
+        print(f"EROARE {error_msg}")
         return False, error_msg
 
 if __name__ == "__main__":
+    import sys
+    import io
+    # Fix encoding for Windows console
+    if sys.stdout.encoding != 'utf-8':
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+    
     print("=" * 60)
     print("Computer Monitor - Remote Check (GitHub Actions)")
     print("=" * 60)
@@ -208,9 +229,9 @@ if __name__ == "__main__":
     is_active, status_message = check_computer_status()
     
     if is_active:
-        print(f"\n✓ Calculator ACTIV")
+        print(f"\nOK Calculator ACTIV")
         sys.exit(0)
     else:
-        print(f"\n✗ Calculator INACTIV: {status_message}")
+        print(f"\nEROARE Calculator INACTIV: {status_message}")
         sys.exit(1)
 
