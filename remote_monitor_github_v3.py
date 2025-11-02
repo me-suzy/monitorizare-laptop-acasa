@@ -76,8 +76,19 @@ def check_heartbeat_simple():
         # Verifică fișierul last_heartbeat.json care este actualizat de heartbeat_sender.py
         heartbeat_file = 'last_heartbeat.json'
         
+        # Debug: afișează calea absolută
+        abs_path = os.path.abspath(heartbeat_file)
+        print(f"Se cauta fișier: {abs_path}")
+        
         if not os.path.exists(heartbeat_file):
-            return False, None, f"Fișier {heartbeat_file} nu există - heartbeat_sender.py nu rulează sau nu a trimis niciodată heartbeat"
+            # Lista fișierele din directorul curent pentru debugging
+            try:
+                files_in_dir = os.listdir('.')
+                print(f"Fișiere găsite în director: {files_in_dir}")
+            except Exception as e:
+                print(f"Nu s-au putut lista fișierele: {e}")
+            
+            return False, None, f"Fișier {heartbeat_file} nu există la {abs_path} - heartbeat_sender.py nu rulează sau nu a trimis niciodată heartbeat"
         
         try:
             import json
