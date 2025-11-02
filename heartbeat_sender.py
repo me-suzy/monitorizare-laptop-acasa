@@ -174,13 +174,17 @@ Timestamp: {timestamp}
                 # Folosim URL-ul direct cu token pentru push - fără popup
                 # Setăm environment variable pentru a evita interacțiunea
                 env = os.environ.copy()
-                # Dezactivăm credential helper interactiv
+                # Dezactivăm credential helper interactiv și prompts
                 env['GIT_TERMINAL_PROMPT'] = '0'
                 env['GIT_ASKPASS'] = 'echo'
+                env['SSH_ASKPASS'] = 'echo'
+                # Dezactivăm credential manager interactiv
+                env['GCM_INTERACTIVE'] = 'never'
                 
-                # Push folosind URL-ul cu token (nu va cere autorizare)
+                # Push folosind origin (care are deja token-ul în URL)
+                # Nu va cere autorizare pentru că token-ul este în URL
                 subprocess.Popen(
-                    ['git', 'push', remote_url, 'main'],
+                    ['git', 'push', 'origin', 'main'],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     cwd=os.getcwd(),
