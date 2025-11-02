@@ -5,6 +5,7 @@ config.env
 # Data files
 monitor_data.json
 *.log
+# last_heartbeat.json - TREBUIE să fie în repository pentru GitHub Actions
 
 # Python
 __pycache__/
