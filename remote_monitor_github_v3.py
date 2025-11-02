@@ -156,13 +156,27 @@ if __name__ == "__main__":
     print("=" * 60)
     print("Computer Monitor - Remote Check (GitHub Actions)")
     print("=" * 60)
+    print(f"Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"Working directory: {os.getcwd()}")
+    print(f"Files in directory: {os.listdir('.')}")
+    print("=" * 60)
     
-    is_active, status_message = check_computer_status()
-    
-    if is_active:
-        print(f"\nOK Calculator ACTIV")
-        sys.exit(0)
-    else:
-        print(f"\nEROARE Calculator INACTIV: {status_message}")
+    try:
+        is_active, status_message = check_computer_status()
+        
+        if is_active:
+            print(f"\n✓ OK Calculator ACTIV")
+            print(f"Status: {status_message}")
+            sys.exit(0)
+        else:
+            print(f"\n⚠ EROARE Calculator INACTIV: {status_message}")
+            # Nu facem exit(1) pentru a permite workflow-ului să continue
+            # și să trimită notificări prin step-ul de notificare
+            sys.exit(1)
+    except Exception as e:
+        import traceback
+        error_msg = f"Eroare neașteptată: {str(e)}"
+        print(f"\n❌ EROARE CRITICA: {error_msg}")
+        print(traceback.format_exc())
         sys.exit(1)
 
