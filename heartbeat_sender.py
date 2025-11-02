@@ -18,6 +18,7 @@ class HeartbeatSender:
         self.ntfy_topic = os.getenv('NTFY_TOPIC', 'topicul-tau-ntfy-aici-0000')
         self.ntfy_server = os.getenv('NTFY_SERVER', 'https://ntfy.sh')
         self.interval_minutes = int(os.getenv('HEARTBEAT_INTERVAL_MINUTES', 5))
+        self.git_enabled = os.getenv('HEARTBEAT_GIT_AUTO_COMMIT', 'true').lower() == 'true'
         
     def send_heartbeat(self):
         """Trimite heartbeat prin NTFY"""
@@ -67,6 +68,24 @@ Timestamp: {timestamp}
                     print(f"[{datetime.now().strftime('%H:%M:%S')}] OK Heartbeat trimis")
                 except:
                     print(f"[{datetime.now().strftime('%H:%M:%S')}] OK Heartbeat trimis")
+                
+                # Salvează și timestamp-ul local pentru backup
+                try:
+                    import json
+                    heartbeat_data = {
+                        'timestamp': datetime.now().isoformat(),
+                        'timestamp_unix': int(datetime.now().timestamp()),
+                        'ip': public_ip,
+                        'status': 'ONLINE'
+                    }
+                    with open('last_heartbeat.json', 'w', encoding='utf-8') as f:
+                        json.dump(heartbeat_data, f, indent=2)
+                    
+                    # Face commit și push automat la repository
+                    self.commit_and_push_heartbeat()
+                except:
+                    pass
+                
                 return True
             else:
                 try:
@@ -81,6 +100,67 @@ Timestamp: {timestamp}
             except:
                 print(f"[{datetime.now().strftime('%H:%M:%S')}] EROARE la trimitere heartbeat")
             return False
+    
+    def commit_and_push_heartbeat(self):
+        """Face commit și push automat pentru last_heartbeat.json"""
+        if not self.git_enabled:
+            return
+        
+        try:
+            import subprocess
+            
+            # Verifică dacă suntem într-un repository git
+            result = subprocess.run(
+                ['git', 'rev-parse', '--is-inside-work-tree'],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            
+            if result.returncode != 0:
+                # Nu suntem într-un repository git
+                return
+            
+            # Verifică dacă fișierul a fost modificat
+            result = subprocess.run(
+                ['git', 'diff', '--quiet', 'last_heartbeat.json'],
+                capture_output=True,
+                timeout=5
+            )
+            
+            if result.returncode == 0:
+                # Nu sunt modificări
+                return
+            
+            # Adaugă fișierul
+            subprocess.run(
+                ['git', 'add', 'last_heartbeat.json'],
+                capture_output=True,
+                timeout=5,
+                cwd=os.getcwd()
+            )
+            
+            # Commit
+            commit_message = f"Heartbeat update {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            subprocess.run(
+                ['git', 'commit', '-m', commit_message],
+                capture_output=True,
+                timeout=5,
+                cwd=os.getcwd()
+            )
+            
+            # Push (în background, fără a bloca)
+            subprocess.Popen(
+                ['git', 'push'],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                cwd=os.getcwd()
+            )
+            
+        except Exception as e:
+            # Nu afișăm eroare pentru git operations - nu este critic
+            # dacă commit-ul eșuează, heartbeat-ul este încă trimis prin NTFY
+            pass
     
     def run(self):
         """Pornește sender-ul de heartbeat-uri"""
